@@ -24,7 +24,7 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
       enableScripts: true,
     };
 
-    webviewView.webview.html = this._getHtmlForWebview();
+    webviewView.webview.html = this._getHtmlForWebview(webviewView.webview);
 
     webviewView.webview.onDidReceiveMessage(async (message) => {
       switch (message.command) {
@@ -43,13 +43,28 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
         case "editTodo":
           this._editTodo(message.id, message.text, message.date);
           break;
+        case "sendToAI":
+          // Try multiple commands to support Antigravity, Cursor, and VS Code
+          try {
+            // Antigravity standard injection (false to avoid @-mention if supported)
+            await vscode.commands.executeCommand("antigravity.sendTextToChat", false, message.text);
+          } catch (e) {
+            try {
+              // Cursor / VS Code Copilot standard
+              await vscode.commands.executeCommand("workbench.action.chat.open", {
+                query: message.text,
+              });
+            } catch (e2) {
+               // Fallback for some versions of Antigravity or other IDEs
+               await vscode.commands.executeCommand("workbench.panel.chat.view.focus");
+            }
+          }
+          break;
+        case "copyToClipboard":
+          await vscode.env.clipboard.writeText(message.text);
+          break;
         case "ready":
           this._sendTodosToWebview();
-          break;
-        case "sendToAI":
-          vscode.commands.executeCommand("workbench.action.chat.open", {
-            query: message.text,
-          });
           break;
       }
     });
@@ -130,7 +145,11 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
     }
   }
 
-  private _getHtmlForWebview(): string {
+  private _getHtmlForWebview(webview: vscode.Webview): string {
+    const catGifUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this._extensionContext.extensionUri, "src", "assets", "cat.gif")
+    );
+
     return /*html*/ `
 <!DOCTYPE html>
 <html lang="en">
@@ -347,7 +366,7 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
 
     /* ═══════════════ DATE SECTIONS ═══════════════ */
     .todo-container {
-        padding: 4px 0 80px;
+        padding: 4px 0 120px;
     }
 
     .date-section {
@@ -755,13 +774,57 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
         font-size: 10px;
         font-family: inherit;
     }
+
+    /* ═══════════════ DONATE SECTION ═══════════════ */
+    .donate-section {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        padding: 10px 14px;
+        background: var(--vscode-sideBar-background);
+        border-top: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        z-index: 100;
+    }
+    .donate-section::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(0deg, var(--vscode-sideBar-background), transparent);
+        pointer-events: none;
+        z-index: -1;
+    }
+    .donate-cat {
+        width: 32px;
+        height: 32px;
+        border-radius: 6px;
+        object-fit: cover;
+    }
+    .donate-link {
+        color: var(--accent-light);
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 12px;
+        transition: color 0.2s;
+    }
+    .donate-link:hover {
+        color: var(--accent);
+        text-decoration: underline;
+    }
 </style>
 </head>
 <body>
 
 <div class="add-form">
     <div class="input-wrapper">
-        <input type="text" id="todoInput" placeholder="Yeni tapşırıq yaz..." />
+        <input type="text" id="todoInput" placeholder="Add a new task..." />
         <span class="input-icon">✏️</span>
     </div>
     <div class="form-row">
@@ -769,7 +832,7 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
             <input type="date" id="dateInput" />
             <span class="input-icon">📅</span>
         </div>
-        <button class="add-btn" id="addBtn">+ Əlavə et</button>
+        <button class="add-btn" id="addBtn">+ Add</button>
     </div>
 </div>
 
@@ -777,31 +840,37 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
 <div class="todo-container" id="todoContainer"></div>
 <div id="dropdownOverlay" class="dropdown-overlay"></div>
 
+<div class="donate-section">
+    <img src="${catGifUri}" alt="Cat" class="donate-cat">
+    <a href="https://buymeacoffee.com/emilfarmanli" class="donate-link">Buy food for my cat</a>
+</div>
+
 <div id="globalDropdown">
-    <button class="dropdown-item ai-btn"><span class="dd-icon">🤖</span>AI-ya göndər</button>
+    <button class="dropdown-item ai-btn"><span class="dd-icon">🤖</span>Send to AI</button>
+    <button class="dropdown-item copy-btn"><span class="dd-icon">📋</span>Copy</button>
     <div class="dropdown-sep"></div>
-    <button class="dropdown-item edit-btn"><span class="dd-icon">✏️</span>Redaktə et</button>
-    <button class="dropdown-item move-btn"><span class="dd-icon">📅</span>Günü dəyiş</button>
+    <button class="dropdown-item edit-btn"><span class="dd-icon">✏️</span>Edit</button>
+    <button class="dropdown-item move-btn"><span class="dd-icon">📅</span>Change Date</button>
     <div class="dropdown-sep"></div>
-    <button class="dropdown-item delete-item delete-btn"><span class="dd-icon">🗑</span>Sil</button>
+    <button class="dropdown-item delete-item delete-btn"><span class="dd-icon">🗑</span>Delete</button>
 </div>
 
 <div class="popover" id="movePopover">
-    <div class="popover-title">Tarixi dəyiş</div>
+    <div class="popover-title">Change Date</div>
     <input type="date" id="moveDateInput" />
     <div class="popover-btns">
-        <button class="popover-btn cancel" id="moveCancelBtn">Ləğv</button>
-        <button class="popover-btn ok" id="moveOkBtn">Köçür</button>
+        <button class="popover-btn cancel" id="moveCancelBtn">Cancel</button>
+        <button class="popover-btn ok" id="moveOkBtn">Move</button>
     </div>
 </div>
 
 <div class="popover" id="editPopover">
-    <div class="popover-title">Tapşırığı redaktə et</div>
-    <input type="text" id="editTextInput" placeholder="Tapşırıq mətni..." />
+    <div class="popover-title">Edit Task</div>
+    <input type="text" id="editTextInput" placeholder="Task text..." />
     <input type="date" id="editDateInput" />
     <div class="popover-btns">
-        <button class="popover-btn cancel" id="editCancelBtn">Ləğv</button>
-        <button class="popover-btn ok" id="editOkBtn">Yadda saxla</button>
+        <button class="popover-btn cancel" id="editCancelBtn">Cancel</button>
+        <button class="popover-btn ok" id="editOkBtn">Save</button>
     </div>
 </div>
 
@@ -869,12 +938,12 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
         const todayDate = new Date(today + 'T00:00:00');
         const diffDays = Math.round((d - todayDate) / (1000 * 60 * 60 * 24));
 
-        const dayNames = ['Bazar', 'B.ertəsi', 'Ç.axşamı', 'Çərşənbə', 'C.axşamı', 'Cümə', 'Şənbə'];
-        const monthNames = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'İyun', 'İyul', 'Avqust', 'Sentyabr', 'Oktyabr', 'Noyabr', 'Dekabr'];
+        const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-        if (diffDays === 0) return '✨ Bu gün';
-        if (diffDays === 1) return '🌅 Sabah';
-        if (diffDays === -1) return 'Dünən';
+        if (diffDays === 0) return '✨ Today';
+        if (diffDays === 1) return '🌅 Tomorrow';
+        if (diffDays === -1) return 'Yesterday';
 
         return d.getDate() + ' ' + monthNames[d.getMonth()] + ', ' + dayNames[d.getDay()];
     }
@@ -899,9 +968,9 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
             todoContainer.innerHTML =
                 '<div class="empty-state">' +
                     '<div class="empty-icon">📝</div>' +
-                    '<h3>Tapşırıq siyahısı boşdur</h3>' +
-                    '<p>Yuxarıdakı inputdan ilk tapşırığınızı əlavə edin</p>' +
-                    '<div class="empty-shortcut"><kbd>Enter</kbd> ilə sürətli əlavə</div>' +
+                    '<h3>Task list is empty</h3>' +
+                    '<p>Add your first task from the input above</p>' +
+                    '<div class="empty-shortcut"><kbd>Enter</kbd> to add quickly</div>' +
                 '</div>';
             return;
         }
@@ -913,7 +982,7 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
 
         statsContainer.innerHTML =
             '<div class="stats-bar">' +
-                '<div class="stat"><span class="stat-number">' + totalDone + '</span>/' + totalCount + ' tamamlandı</div>' +
+                '<div class="stat"><span class="stat-number">' + totalDone + '</span>/' + totalCount + ' completed</div>' +
                 '<div class="stat">' + pct + '%</div>' +
             '</div>' +
             '<div class="global-progress"><div class="global-progress-fill" style="width:' + pct + '%"></div></div>';
@@ -1038,6 +1107,18 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
                 const textEl = item.querySelector('.text-content');
                 const text = textEl ? textEl.textContent : '';
                 vscode.postMessage({ command: 'sendToAI', text });
+            }
+            closeAllDropdowns();
+        };
+
+        globalDropdown.querySelector('.copy-btn').onclick = (e) => {
+            e.stopPropagation();
+            const id = currentDropdownId;
+            const item = document.querySelector('.todo-item[data-id="' + id + '"]');
+            if (item) {
+                const textEl = item.querySelector('.text-content');
+                const text = textEl ? textEl.textContent : '';
+                vscode.postMessage({ command: 'copyToClipboard', text });
             }
             closeAllDropdowns();
         };
