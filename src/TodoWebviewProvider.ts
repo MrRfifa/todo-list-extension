@@ -967,8 +967,22 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
         color: var(--accent);
         text-decoration: underline;
     }
+
+    .brand-title {
+        text-align: center;
+        font-size: 28px;
+        font-weight: 800;
+        margin: 24px 0 16px;
+        letter-spacing: -1px;
+        background: linear-gradient(135deg, var(--accent), var(--accent-light));
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        font-family: 'Inter', sans-serif;
+    }
 </style>
 </head>
+<body>
+<h1 class="brand-title">Todofy</h1>
 <div class="tabs">
     <button class="tab-btn active" id="todoTabBtn">Todos</button>
     <button class="tab-btn" id="notesTabBtn">Notes</button>

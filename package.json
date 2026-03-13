@@ -1,15 +1,26 @@
 {
   "name": "todofy-extension",
   "displayName": "Todofy - Minimalist Todo List",
-  "description": "A simple Todo List extension for VS Code",
-  "publisher": "Todolist",
-  "version": "1.0.0",
+  "description": "Simple Todo List for VS Code",
+  "publisher": "emilfarmanli",
+  "version": "1.0.2",
   "engines": {
     "vscode": "^1.80.0"
   },
   "categories": [
     "Other"
   ],
+  "keywords": [
+    "todo",
+    "todo list",
+    "list",
+    "todofy",
+    "task",
+    "task manager",
+    "productivity",
+    "checklist"
+  ],
+  "icon": "src/assets/logo.png",
   "activationEvents": [],
   "main": "./out/extension.js",
   "contributes": {
@@ -17,7 +28,7 @@
       "activitybar": [
         {
           "id": "todo-list-container",
-          "title": "Todo List",
+          "title": "Todofy",
           "icon": "$(checklist)"
         }
       ]
@@ -27,7 +38,7 @@
         {
           "type": "webview",
           "id": "todo-sidebar",
-          "name": "Todo List"
+          "name": "Todofy"
         }
       ]
     },
@@ -39,13 +50,7 @@
       }
     ],
     "menus": {
-      "view/title": [
-        {
-          "command": "todo-list.addItem",
-          "when": "view == todo-sidebar",
-          "group": "navigation"
-        }
-      ]
+      "view/title": []
     }
   },
   "scripts": {
