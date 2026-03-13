@@ -1,0 +1,62 @@
+{
+  "name": "todo-list-extension",
+  "displayName": "Todo List",
+  "description": "A simple Todo List extension for VS Code",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [],
+  "main": "./out/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "todo-list-container",
+          "title": "Todo List",
+          "icon": "$(checklist)"
+        }
+      ]
+    },
+    "views": {
+      "todo-list-container": [
+        {
+          "type": "webview",
+          "id": "todo-sidebar",
+          "name": "Todo List"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "todo-list.addItem",
+        "title": "Todo: Add Item",
+        "icon": "$(add)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "todo-list.addItem",
+          "when": "view == todo-sidebar",
+          "group": "navigation"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "pretest": "npm run compile && npm run lint",
+    "lint": "eslint src --ext ts"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.80.0",
+    "@types/node": "18.x",
+    "typescript": "^5.1.3"
+  }
+}
