@@ -1,8 +1,9 @@
 {
-  "name": "todo-list-extension",
-  "displayName": "Todo List",
+  "name": "todofy-extension",
+  "displayName": "Todofy - Minimalist Todo List",
   "description": "A simple Todo List extension for VS Code",
-  "version": "0.0.1",
+  "publisher": "Todolist",
+  "version": "1.0.0",
   "engines": {
     "vscode": "^1.80.0"
   },

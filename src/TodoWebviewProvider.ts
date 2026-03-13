@@ -7,6 +7,12 @@ interface TodoItem {
   done: boolean;
 }
 
+interface NoteItem {
+  id: string;
+  text: string;
+  date: string;
+}
+
 export class TodoWebviewProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = "todo-sidebar";
   private _view?: vscode.WebviewView;
@@ -65,6 +71,16 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
           break;
         case "ready":
           this._sendTodosToWebview();
+          this._sendNotesToWebview();
+          break;
+        case "addNote":
+          this._addNote(message.text);
+          break;
+        case "deleteNote":
+          this._deleteNote(message.id);
+          break;
+        case "editNote":
+          this._editNote(message.id, message.text);
           break;
       }
     });
@@ -93,6 +109,25 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
     if (this._view) {
       const todos = this._getTodos();
       this._view.webview.postMessage({ command: "updateTodos", todos });
+    }
+  }
+
+  private _getNotes(): NoteItem[] {
+    return this._extensionContext.workspaceState.get<NoteItem[]>(
+      "notes-v1",
+      [],
+    );
+  }
+
+  private async _saveNotes(notes: NoteItem[]) {
+    await this._extensionContext.workspaceState.update("notes-v1", notes);
+    this._sendNotesToWebview();
+  }
+
+  private _sendNotesToWebview() {
+    if (this._view) {
+      const notes = this._getNotes();
+      this._view.webview.postMessage({ command: "updateNotes", notes });
     }
   }
 
@@ -142,6 +177,31 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
       todo.text = text;
       todo.date = date;
       this._saveTodos(todos);
+    }
+  }
+
+  private _addNote(text: string) {
+    const notes = this._getNotes();
+    notes.push({
+      id: this._generateId(),
+      text,
+      date: new Date().toISOString(),
+    });
+    this._saveNotes(notes);
+  }
+
+  private _deleteNote(id: string) {
+    let notes = this._getNotes();
+    notes = notes.filter((n) => n.id !== id);
+    this._saveNotes(notes);
+  }
+
+  private _editNote(id: string, text: string) {
+    const notes = this._getNotes();
+    const note = notes.find((n) => n.id === id);
+    if (note) {
+      note.text = text;
+      this._saveNotes(notes);
     }
   }
 
@@ -205,12 +265,45 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
     }
     ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
 
+    /* ═══════════════ TABS ═══════════════ */
+    .tabs {
+        display: flex;
+        padding: 8px 14px 0;
+        gap: 4px;
+        background: var(--vscode-sideBar-background);
+        position: sticky;
+        top: 0;
+        z-index: 100;
+        border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+        flex: 1;
+        padding: 8px 16px;
+        background: transparent;
+        color: var(--text-muted);
+        border: none;
+        border-bottom: 2px solid transparent;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 600;
+        font-family: inherit;
+        transition: all 0.2s ease;
+        border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+        text-align: center;
+    }
+    .tab-btn:hover {
+        color: var(--text-primary);
+        background: var(--surface);
+    }
+    .tab-btn.active {
+        color: var(--accent-light);
+        border-bottom-color: var(--accent);
+        background: var(--surface);
+    }
+
     /* ═══════════════ ADD FORM ═══════════════ */
     .add-form {
         padding: 14px 14px 12px;
-        position: sticky;
-        top: 0;
-        z-index: 10;
         background: var(--vscode-sideBar-background);
     }
     .add-form::after {
@@ -724,6 +817,62 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
         background: var(--surface-hover);
     }
 
+    /* ═══════════════ NOTES ═══════════════ */
+    .notes-container {
+        padding: 4px 0 120px;
+    }
+    .note-item {
+        margin: 0 8px 8px;
+        padding: 12px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        position: relative;
+        transition: all 0.2s ease;
+    }
+    .note-item.new-item {
+        animation: fadeSlideIn 0.3s ease-out both;
+    }
+    .note-item:hover {
+        border-color: var(--border-light);
+        background: var(--surface-hover);
+    }
+    .note-text {
+        font-size: 12.5px;
+        line-height: 1.5;
+        word-break: break-word;
+        margin-bottom: 8px;
+        white-space: pre-wrap;
+    }
+    .note-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        opacity: 0.6;
+    }
+    .note-date {
+        font-size: 10px;
+    }
+    .note-actions {
+        display: flex;
+        gap: 8px;
+    }
+    .note-action {
+        background: transparent;
+        border: none;
+        color: var(--text-muted);
+        cursor: pointer;
+        padding: 2px;
+        font-size: 14px;
+        transition: color 0.2s;
+    }
+    .note-action:hover {
+        color: var(--text-primary);
+    }
+    .note-action.delete-note:hover {
+        color: var(--danger);
+    }
+
     /* ═══════════════ EMPTY STATE ═══════════════ */
     .empty-state {
         text-align: center;
@@ -820,29 +969,46 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
     }
 </style>
 </head>
-<body>
-
-<div class="add-form">
-    <div class="input-wrapper">
-        <input type="text" id="todoInput" placeholder="Add a new task..." />
-        <span class="input-icon">✏️</span>
-    </div>
-    <div class="form-row">
-        <div class="date-input-wrapper">
-            <input type="date" id="dateInput" />
-            <span class="input-icon">📅</span>
-        </div>
-        <button class="add-btn" id="addBtn">+ Add</button>
-    </div>
+<div class="tabs">
+    <button class="tab-btn active" id="todoTabBtn">Todos</button>
+    <button class="tab-btn" id="notesTabBtn">Notes</button>
 </div>
 
-<div id="statsContainer"></div>
-<div class="todo-container" id="todoContainer"></div>
+<div id="todoTab" class="tab-content">
+    <div class="add-form">
+        <div class="input-wrapper">
+            <input type="text" id="todoInput" placeholder="Add a new task..." />
+            <span class="input-icon">✏️</span>
+        </div>
+        <div class="form-row">
+            <div class="date-input-wrapper">
+                <input type="date" id="dateInput" />
+                <span class="input-icon">📅</span>
+            </div>
+            <button class="add-btn" id="addBtn">+ Add</button>
+        </div>
+    </div>
+
+    <div id="statsContainer"></div>
+    <div class="todo-container" id="todoContainer"></div>
+</div>
+
+<div id="notesTab" class="tab-content" style="display: none;">
+    <div class="add-form">
+        <div class="input-wrapper">
+            <textarea id="noteInput" placeholder="Write a note..." style="width:100%; min-height:60px; padding:10px; background:var(--surface); color:var(--text-primary); border:1.5px solid var(--border-light); border-radius:var(--radius-md); font-family:inherit; font-size:12.5px; outline:none; resize:none;"></textarea>
+        </div>
+        <div style="display:flex; justify-content:flex-end;">
+            <button class="add-btn" id="addNoteBtn">Save Note</button>
+        </div>
+    </div>
+    <div class="notes-container" id="notesContainer"></div>
+</div>
 <div id="dropdownOverlay" class="dropdown-overlay"></div>
 
 <div class="donate-section">
     <img src="${catGifUri}" alt="Cat" class="donate-cat">
-    <a href="https://buymeacoffee.com/emilfarmanli" class="donate-link">Buy food for my cat</a>
+    <a href="https://kofe.al/@emilfarmanli" class="donate-link">Buy food for my cat</a>
 </div>
 
 <div id="globalDropdown">
@@ -894,11 +1060,12 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
     const dropdownOverlay = document.getElementById('dropdownOverlay');
     const globalDropdown = document.getElementById('globalDropdown');
 
-    let currentMoveId = null;
-    let currentEditId = null;
+    let currentEditNoteId = null;
     let currentDropdownId = null;
     let previousTodoIds = new Set();
+    let previousNoteIds = new Set();
     let collapsedDates = new Set();
+    let currentTab = 'todo';
 
     function getTodayStr() {
         const d = new Date();
@@ -930,6 +1097,127 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
     todoInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') addTodo();
     });
+
+    // ── Tabs ──
+    const todoTabBtn = document.getElementById('todoTabBtn');
+    const notesTabBtn = document.getElementById('notesTabBtn');
+    const todoTab = document.getElementById('todoTab');
+    const notesTab = document.getElementById('notesTab');
+
+    function switchTab(tab) {
+        currentTab = tab;
+        if (tab === 'todo') {
+            todoTabBtn.classList.add('active');
+            notesTabBtn.classList.remove('active');
+            todoTab.style.display = 'block';
+            notesTab.style.display = 'none';
+        } else {
+            todoTabBtn.classList.remove('active');
+            notesTabBtn.classList.add('active');
+            todoTab.style.display = 'none';
+            notesTab.style.display = 'block';
+        }
+    }
+
+    todoTabBtn.addEventListener('click', () => switchTab('todo'));
+    notesTabBtn.addEventListener('click', () => switchTab('notes'));
+
+    // ── Notes ──
+    const noteInput = document.getElementById('noteInput');
+    const addNoteBtn = document.getElementById('addNoteBtn');
+    const notesContainer = document.getElementById('notesContainer');
+
+    function addNote() {
+        const text = noteInput.value.trim();
+        if (!text) return;
+        vscode.postMessage({ command: 'addNote', text });
+        noteInput.value = '';
+    }
+
+    addNoteBtn.addEventListener('click', addNote);
+
+    function renderNotes(notes) {
+        if (!notes || notes.length === 0) {
+            notesContainer.innerHTML =
+                '<div class="empty-state">' +
+                    '<div class="empty-icon">📝</div>' +
+                    '<h3>No notes yet</h3>' +
+                    '<p>Stash your ideas and project notes here</p>' +
+                '</div>';
+            previousNoteIds = new Set();
+            return;
+        }
+
+        let html = '';
+        notes.forEach(note => {
+            const isNew = !previousNoteIds.has(note.id);
+            const isEditing = currentEditNoteId === note.id;
+            const date = new Date(note.date).toLocaleString();
+            
+            html += '<div class="note-item' + (isNew ? ' new-item' : '') + '" data-id="' + note.id + '">' ;
+            
+            if (isEditing) {
+                html += '<textarea class="inline-edit-input" style="width:100%; min-height:80px; padding:8px; background:var(--surface-active); color:var(--text-primary); border:1px solid var(--accent); border-radius:var(--radius-sm); font-family:inherit; font-size:12px; outline:none; resize:none; margin-bottom:8px;">' + escapeHtml(note.text) + '</textarea>' +
+                    '<div style="display:flex; justify-content:flex-end; gap:8px;">' +
+                        '<button class="note-action cancel-edit" style="font-size:11px; opacity:0.7;">Cancel</button>' +
+                        '<button class="note-action save-edit" style="font-size:11px; color:var(--accent-light);">Save</button>' +
+                    '</div>';
+            } else {
+                html += '<div class="note-text">' + escapeHtml(note.text) + '</div>' +
+                    '<div class="note-footer">' +
+                        '<div class="note-date">' + date + '</div>' +
+                        '<div class="note-actions">' +
+                            '<button class="note-action edit-note" data-id="' + note.id + '">✏️</button>' +
+                            '<button class="note-action delete-note" data-id="' + note.id + '">🗑</button>' +
+                        '</div>' +
+                    '</div>';
+            }
+            html += '</div>';
+        });
+
+        notesContainer.innerHTML = html;
+
+        // Update tracked IDs
+        previousNoteIds = new Set(notes.map(n => n.id));
+
+        document.querySelectorAll('.edit-note').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                currentEditNoteId = btn.dataset.id;
+                renderNotes(notes); // Re-render to show input
+                const input = notesContainer.querySelector('.inline-edit-input');
+                if (input) {
+                    input.focus();
+                    input.setSelectionRange(input.value.length, input.value.length);
+                }
+            });
+        });
+
+        document.querySelectorAll('.cancel-edit').forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentEditNoteId = null;
+                renderNotes(notes);
+            });
+        });
+
+        document.querySelectorAll('.save-edit').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const item = btn.closest('.note-item');
+                const input = item.querySelector('.inline-edit-input');
+                const text = input.value.trim();
+                if (text) {
+                    vscode.postMessage({ command: 'editNote', id: currentEditNoteId, text });
+                    currentEditNoteId = null;
+                }
+            });
+        });
+
+        document.querySelectorAll('.delete-note').forEach(btn => {
+            btn.addEventListener('click', () => {
+                vscode.postMessage({ command: 'deleteNote', id: btn.dataset.id });
+            });
+        });
+    }
 
     // ── Helpers ──
     function formatDateLabel(dateStr) {
@@ -1210,6 +1498,9 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
         if (e.key === 'Escape') editCancelBtn.click();
     });
 
+    // ── Edit Note Popover ──
+    // Removed in favor of inline editing
+
     document.addEventListener('click', (e) => {
         // Close dropdowns
         closeAllDropdowns();
@@ -1224,6 +1515,11 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
             editPopover.style.display = 'none';
             currentEditId = null;
         }
+        if (editNotePopover && editNotePopover.style.display === 'block' &&
+            !editNotePopover.contains(e.target)) {
+            editNotePopover.style.display = 'none';
+            currentEditNoteId = null;
+        }
     });
 
     // ── Messages ──
@@ -1231,8 +1527,11 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
         const msg = event.data;
         if (msg.command === 'updateTodos') {
             renderTodos(msg.todos);
+        } else if (msg.command === 'updateNotes') {
+            renderNotes(msg.notes);
         } else if (msg.command === 'focusInput') {
-            todoInput.focus();
+            if (currentTab === 'todo') todoInput.focus();
+            else noteInput.focus();
         }
     });
 
