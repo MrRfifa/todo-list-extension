@@ -3,7 +3,12 @@
   "displayName": "Todofy - Minimalist Todo List",
   "description": "Simple Todo List for VS Code",
   "publisher": "emilfarmanli",
-  "version": "1.0.2",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/emilfermanli/todo-list-extension"
+  },
+  "version": "1.0.4",
   "engines": {
     "vscode": "^1.80.0"
   },
