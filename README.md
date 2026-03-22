@@ -13,7 +13,7 @@
 
 ## 📸 Screenshot
 
-![Todofy in action](src/assets/todo-img.png)
+![Todofy in action](https://raw.githubusercontent.com/emilfermanli/todo-list-extension/main/src/assets/todo-img.png)
 
 ## 🛠️ Working Principle
 
