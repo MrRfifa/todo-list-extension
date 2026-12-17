@@ -1,216 +1,209 @@
 import * as vscode from "vscode";
 
 interface TodoItem {
-  id: string;
-  text: string;
-  date: string; // YYYY-MM-DD
-  done: boolean;
+    id: string;
+    text: string;
+    done: boolean;
 }
 
 interface NoteItem {
-  id: string;
-  text: string;
-  date: string;
+    id: string;
+    text: string;
+    date: string;
 }
 
 export class TodoWebviewProvider implements vscode.WebviewViewProvider {
-  public static readonly viewType = "todo-sidebar";
-  private _view?: vscode.WebviewView;
+    public static readonly viewType = "todo-sidebar";
+    private _view?: vscode.WebviewView;
 
-  constructor(private readonly _extensionContext: vscode.ExtensionContext) {}
+    constructor(private readonly _extensionContext: vscode.ExtensionContext) {}
 
-  public resolveWebviewView(
-    webviewView: vscode.WebviewView,
-    _context: vscode.WebviewViewResolveContext,
-    _token: vscode.CancellationToken,
-  ) {
-    this._view = webviewView;
+    public resolveWebviewView(
+        webviewView: vscode.WebviewView,
+        _context: vscode.WebviewViewResolveContext,
+        _token: vscode.CancellationToken,
+    ) {
+        this._view = webviewView;
 
-    webviewView.webview.options = {
-      enableScripts: true,
-    };
+        webviewView.webview.options = {
+            enableScripts: true,
+        };
 
-    webviewView.webview.html = this._getHtmlForWebview(webviewView.webview);
+        webviewView.webview.html = this._getHtmlForWebview(webviewView.webview);
 
-    webviewView.webview.onDidReceiveMessage(async (message) => {
-      switch (message.command) {
-        case "addTodo":
-          this._addTodo(message.text, message.date);
-          break;
-        case "toggleTodo":
-          this._toggleTodo(message.id);
-          break;
-        case "deleteTodo":
-          this._deleteTodo(message.id);
-          break;
-        case "moveTodo":
-          this._moveTodo(message.id, message.newDate);
-          break;
-        case "editTodo":
-          this._editTodo(message.id, message.text, message.date);
-          break;
-        case "sendToAI":
-          // Try multiple commands to support Antigravity, Cursor, and VS Code
-          try {
-            // Antigravity standard injection (false to avoid @-mention if supported)
-            await vscode.commands.executeCommand("antigravity.sendTextToChat", false, message.text);
-          } catch (e) {
-            try {
-              // Cursor / VS Code Copilot standard
-              await vscode.commands.executeCommand("workbench.action.chat.open", {
-                query: message.text,
-              });
-            } catch (e2) {
-               // Fallback for some versions of Antigravity or other IDEs
-               await vscode.commands.executeCommand("workbench.panel.chat.view.focus");
+        webviewView.webview.onDidReceiveMessage(async (message) => {
+            switch (message.command) {
+                case "addTodo":
+                    this._addTodo(message.text);
+                    break;
+                case "toggleTodo":
+                    this._toggleTodo(message.id);
+                    break;
+                case "deleteTodo":
+                    this._deleteTodo(message.id);
+                    break;
+                case "duplicateTodo":
+                    this._duplicateTodo(message.id);
+                    break;
+                case "editTodo":
+                    this._editTodo(message.id, message.text);
+                    break;
+                case "ready":
+                    this._sendTodosToWebview();
+                    this._sendNotesToWebview();
+                    break;
+                case "addNote":
+                    this._addNote(message.text);
+                    break;
+                case "deleteNote":
+                    this._deleteNote(message.id);
+                    break;
+                case "editNote":
+                    this._editNote(message.id, message.text);
+                    break;
             }
-          }
-          break;
-        case "copyToClipboard":
-          await vscode.env.clipboard.writeText(message.text);
-          break;
-        case "ready":
-          this._sendTodosToWebview();
-          this._sendNotesToWebview();
-          break;
-        case "addNote":
-          this._addNote(message.text);
-          break;
-        case "deleteNote":
-          this._deleteNote(message.id);
-          break;
-        case "editNote":
-          this._editNote(message.id, message.text);
-          break;
-      }
-    });
-  }
-
-  public addTodoViaCommand() {
-    if (this._view) {
-      this._view.show?.(true);
-      this._view.webview.postMessage({ command: "focusInput" });
+        });
     }
-  }
 
-  private _getTodos(): TodoItem[] {
-    return this._extensionContext.workspaceState.get<TodoItem[]>(
-      "todos-v2",
-      [],
-    );
-  }
-
-  private async _saveTodos(todos: TodoItem[]) {
-    await this._extensionContext.workspaceState.update("todos-v2", todos);
-    this._sendTodosToWebview();
-  }
-
-  private _sendTodosToWebview() {
-    if (this._view) {
-      const todos = this._getTodos();
-      this._view.webview.postMessage({ command: "updateTodos", todos });
+    public addTodoViaCommand() {
+        if (this._view) {
+            this._view.show?.(true);
+            this._view.webview.postMessage({ command: "focusInput" });
+        }
     }
-  }
 
-  private _getNotes(): NoteItem[] {
-    return this._extensionContext.workspaceState.get<NoteItem[]>(
-      "notes-v1",
-      [],
-    );
-  }
-
-  private async _saveNotes(notes: NoteItem[]) {
-    await this._extensionContext.workspaceState.update("notes-v1", notes);
-    this._sendNotesToWebview();
-  }
-
-  private _sendNotesToWebview() {
-    if (this._view) {
-      const notes = this._getNotes();
-      this._view.webview.postMessage({ command: "updateNotes", notes });
+    private _getTodos(): TodoItem[] {
+        return this._extensionContext.workspaceState.get<TodoItem[]>(
+            "todos-v2",
+            [],
+        );
     }
-  }
 
-  private _generateId(): string {
-    return Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
-  }
-
-  private _addTodo(text: string, date: string) {
-    const todos = this._getTodos();
-    todos.push({
-      id: this._generateId(),
-      text,
-      date,
-      done: false,
-    });
-    this._saveTodos(todos);
-  }
-
-  private _toggleTodo(id: string) {
-    const todos = this._getTodos();
-    const todo = todos.find((t) => t.id === id);
-    if (todo) {
-      todo.done = !todo.done;
-      this._saveTodos(todos);
+    private async _saveTodos(todos: TodoItem[]) {
+        await this._extensionContext.workspaceState.update("todos-v2", todos);
+        this._sendTodosToWebview();
     }
-  }
 
-  private _deleteTodo(id: string) {
-    let todos = this._getTodos();
-    todos = todos.filter((t) => t.id !== id);
-    this._saveTodos(todos);
-  }
-
-  private _moveTodo(id: string, newDate: string) {
-    const todos = this._getTodos();
-    const todo = todos.find((t) => t.id === id);
-    if (todo) {
-      todo.date = newDate;
-      this._saveTodos(todos);
+    private _sendTodosToWebview() {
+        if (this._view) {
+            const todos = this._getTodos();
+            this._view.webview.postMessage({ command: "updateTodos", todos });
+        }
     }
-  }
 
-  private _editTodo(id: string, text: string, date: string) {
-    const todos = this._getTodos();
-    const todo = todos.find((t) => t.id === id);
-    if (todo) {
-      todo.text = text;
-      todo.date = date;
-      this._saveTodos(todos);
+    private _getNotes(): NoteItem[] {
+        return this._extensionContext.workspaceState.get<NoteItem[]>(
+            "notes-v1",
+            [],
+        );
     }
-  }
 
-  private _addNote(text: string) {
-    const notes = this._getNotes();
-    notes.push({
-      id: this._generateId(),
-      text,
-      date: new Date().toISOString(),
-    });
-    this._saveNotes(notes);
-  }
-
-  private _deleteNote(id: string) {
-    let notes = this._getNotes();
-    notes = notes.filter((n) => n.id !== id);
-    this._saveNotes(notes);
-  }
-
-  private _editNote(id: string, text: string) {
-    const notes = this._getNotes();
-    const note = notes.find((n) => n.id === id);
-    if (note) {
-      note.text = text;
-      this._saveNotes(notes);
+    private async _saveNotes(notes: NoteItem[]) {
+        await this._extensionContext.workspaceState.update("notes-v1", notes);
+        this._sendNotesToWebview();
     }
-  }
 
-  private _getHtmlForWebview(webview: vscode.Webview): string {
-    const catGifUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this._extensionContext.extensionUri, "src", "assets", "cat.gif")
-    );
+    private _sendNotesToWebview() {
+        if (this._view) {
+            const notes = this._getNotes();
+            this._view.webview.postMessage({ command: "updateNotes", notes });
+        }
+    }
 
-    return /*html*/ `
+    private _generateId(): string {
+        return (
+            Date.now().toString(36) + Math.random().toString(36).substr(2, 5)
+        );
+    }
+
+    private _addTodo(text: string) {
+        const todos = this._getTodos();
+        todos.push({
+            id: this._generateId(),
+            text,
+            done: false,
+        });
+        this._saveTodos(todos);
+    }
+
+    private _toggleTodo(id: string) {
+        const todos = this._getTodos();
+        const todo = todos.find((t) => t.id === id);
+        if (todo) {
+            todo.done = !todo.done;
+            this._saveTodos(todos);
+        }
+    }
+
+    private _deleteTodo(id: string) {
+        let todos = this._getTodos();
+        todos = todos.filter((t) => t.id !== id);
+        this._saveTodos(todos);
+    }
+
+    private _duplicateTodo(id: string) {
+        const todos = this._getTodos();
+        const original = todos.find((t) => t.id === id);
+
+        if (!original) return;
+
+        const duplicate: TodoItem = {
+            id: this._generateId(),
+            text: original.text,
+            done: original.done,
+        };
+
+        const index = todos.findIndex((t) => t.id === id);
+        todos.splice(index + 1, 0, duplicate);
+
+        this._saveTodos(todos);
+    }
+
+    private _editTodo(id: string, text: string) {
+        const todos = this._getTodos();
+        const todo = todos.find((t) => t.id === id);
+        if (todo) {
+            todo.text = text;
+            this._saveTodos(todos);
+        }
+    }
+
+    private _addNote(text: string) {
+        const notes = this._getNotes();
+        notes.push({
+            id: this._generateId(),
+            text,
+            date: new Date().toISOString(),
+        });
+        this._saveNotes(notes);
+    }
+
+    private _deleteNote(id: string) {
+        let notes = this._getNotes();
+        notes = notes.filter((n) => n.id !== id);
+        this._saveNotes(notes);
+    }
+
+    private _editNote(id: string, text: string) {
+        const notes = this._getNotes();
+        const note = notes.find((n) => n.id === id);
+        if (note) {
+            note.text = text;
+            this._saveNotes(notes);
+        }
+    }
+
+    private _getHtmlForWebview(webview: vscode.Webview): string {
+        const catGifUri = webview.asWebviewUri(
+            vscode.Uri.joinPath(
+                this._extensionContext.extensionUri,
+                "src",
+                "assets",
+                "cat.gif",
+            ),
+        );
+
+        return /*html*/ `
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -358,7 +351,7 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
 
     .form-row {
         display: flex;
-        gap: 8px;
+        justify-content: flex-end;
         align-items: center;
     }
 
@@ -986,10 +979,6 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
             <span class="input-icon">✏️</span>
         </div>
         <div class="form-row">
-            <div class="date-input-wrapper">
-                <input type="date" id="dateInput" />
-                <span class="input-icon">📅</span>
-            </div>
             <button class="add-btn" id="addBtn">+ Add</button>
         </div>
     </div>
@@ -1017,28 +1006,16 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
 </div>
 
 <div id="globalDropdown">
-    <button class="dropdown-item ai-btn"><span class="dd-icon">🤖</span>Send to AI</button>
-    <button class="dropdown-item copy-btn"><span class="dd-icon">📋</span>Copy</button>
+    <button class="dropdown-item duplicate-btn"><span class="dd-icon">📑</span>Duplicate</button>
     <div class="dropdown-sep"></div>
     <button class="dropdown-item edit-btn"><span class="dd-icon">✏️</span>Edit</button>
-    <button class="dropdown-item move-btn"><span class="dd-icon">📅</span>Change Date</button>
     <div class="dropdown-sep"></div>
     <button class="dropdown-item delete-item delete-btn"><span class="dd-icon">🗑</span>Delete</button>
-</div>
-
-<div class="popover" id="movePopover">
-    <div class="popover-title">Change Date</div>
-    <input type="date" id="moveDateInput" />
-    <div class="popover-btns">
-        <button class="popover-btn cancel" id="moveCancelBtn">Cancel</button>
-        <button class="popover-btn ok" id="moveOkBtn">Move</button>
-    </div>
 </div>
 
 <div class="popover" id="editPopover">
     <div class="popover-title">Edit Task</div>
     <input type="text" id="editTextInput" placeholder="Task text..." />
-    <input type="date" id="editDateInput" />
     <div class="popover-btns">
         <button class="popover-btn cancel" id="editCancelBtn">Cancel</button>
         <button class="popover-btn ok" id="editOkBtn">Save</button>
@@ -1049,17 +1026,11 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
 (function() {
     const vscode = acquireVsCodeApi();
     const todoInput = document.getElementById('todoInput');
-    const dateInput = document.getElementById('dateInput');
     const addBtn = document.getElementById('addBtn');
     const todoContainer = document.getElementById('todoContainer');
     const statsContainer = document.getElementById('statsContainer');
-    const movePopover = document.getElementById('movePopover');
-    const moveDateInput = document.getElementById('moveDateInput');
-    const moveCancelBtn = document.getElementById('moveCancelBtn');
-    const moveOkBtn = document.getElementById('moveOkBtn');
     const editPopover = document.getElementById('editPopover');
     const editTextInput = document.getElementById('editTextInput');
-    const editDateInput = document.getElementById('editDateInput');
     const editCancelBtn = document.getElementById('editCancelBtn');
     const editOkBtn = document.getElementById('editOkBtn');
     const dropdownOverlay = document.getElementById('dropdownOverlay');
@@ -1069,21 +1040,11 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
     let currentDropdownId = null;
     let previousTodoIds = new Set();
     let previousNoteIds = new Set();
-    let collapsedDates = new Set();
     let currentTab = 'todo';
-
-    function getTodayStr() {
-        const d = new Date();
-        return d.getFullYear() + '-' +
-            String(d.getMonth() + 1).padStart(2, '0') + '-' +
-            String(d.getDate()).padStart(2, '0');
-    }
-    dateInput.value = getTodayStr();
 
     // ── Add todo ──
     function addTodo() {
         const text = todoInput.value.trim();
-        const date = dateInput.value;
         if (!text) {
             todoInput.style.borderColor = 'var(--danger)';
             todoInput.style.boxShadow = '0 0 0 3px rgba(255,107,107,0.2)';
@@ -1093,7 +1054,7 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
             }, 600);
             return;
         }
-        vscode.postMessage({ command: 'addTodo', text, date: date || getTodayStr() });
+        vscode.postMessage({ command: 'addTodo', text });
         todoInput.value = '';
         todoInput.focus();
     }
@@ -1225,29 +1186,6 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
     }
 
     // ── Helpers ──
-    function formatDateLabel(dateStr) {
-        const today = getTodayStr();
-        const d = new Date(dateStr + 'T00:00:00');
-        const todayDate = new Date(today + 'T00:00:00');
-        const diffDays = Math.round((d - todayDate) / (1000 * 60 * 60 * 24));
-
-        const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-        const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-
-        if (diffDays === 0) return '✨ Today';
-        if (diffDays === 1) return '🌅 Tomorrow';
-        if (diffDays === -1) return 'Yesterday';
-
-        return d.getDate() + ' ' + monthNames[d.getMonth()] + ', ' + dayNames[d.getDay()];
-    }
-
-    function getDateType(dateStr) {
-        const today = getTodayStr();
-        if (dateStr === today) return 'today';
-        if (dateStr < today) return 'overdue';
-        return 'future';
-    }
-
     function escapeHtml(text) {
         const div = document.createElement('div');
         div.textContent = text;
@@ -1265,6 +1203,7 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
                     '<p>Add your first task from the input above</p>' +
                     '<div class="empty-shortcut"><kbd>Enter</kbd> to add quickly</div>' +
                 '</div>';
+            previousTodoIds = new Set();
             return;
         }
 
@@ -1280,89 +1219,37 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
             '</div>' +
             '<div class="global-progress"><div class="global-progress-fill" style="width:' + pct + '%"></div></div>';
 
-        // Group by date
-        const groups = {};
-        todos.forEach(t => {
-            if (!groups[t.date]) groups[t.date] = [];
-            groups[t.date].push(t);
-        });
-
-        const sortedDates = Object.keys(groups).sort();
-
+        // Render flat todo list
         let html = '';
-        sortedDates.forEach((date, idx) => {
-            const items = groups[date];
-            const doneCount = items.filter(i => i.done).length;
-            const dateType = getDateType(date);
-            const allDone = doneCount === items.length;
-            const sectionPct = Math.round((doneCount / items.length) * 100);
 
-            const sectionClass = dateType === 'today' ? 'today-section' :
-                                 dateType === 'overdue' ? 'overdue-section' : '';
-            const headerClass = dateType === 'today' ? 'today-header' :
-                                dateType === 'overdue' ? 'overdue-header' : '';
-            const progressClass = dateType === 'today' ? 'accent' :
-                                  dateType === 'overdue' ? 'danger' : 'success';
+        todos.forEach((item, i) => {
+            const isNew = !previousTodoIds.has(item.id);
 
-            const isCollapsed = collapsedDates.has(date);
-
-            html += '<div class="date-section ' + sectionClass + (isCollapsed ? ' collapsed' : '') + '" data-date="' + date + '" style="animation-delay:' + (idx * 50) + 'ms">';
-            html += '<div class="date-header ' + headerClass + '">' +
-                        '<span class="chevron">▼</span>' +
-                        '<div class="date-indicator ' + dateType + '"></div>' +
-                        '<span class="date-label">' + formatDateLabel(date) + '</span>' +
-                        '<span class="date-badge ' + (allDone ? 'all-done' : '') + '">' +
-                            (allDone ? '✓ ' : '') + doneCount + '/' + items.length +
-                        '</span>' +
-                    '</div>';
-            html += '<div class="section-progress"><div class="section-progress-fill ' + progressClass + '" style="width:' + sectionPct + '%"></div></div>';
-
-            html += '<div class="section-content">';
-            items.forEach((item, i) => {
-                const isNew = !previousTodoIds.has(item.id);
-                html += '<div class="todo-item ' + (isNew ? 'new-item' : '') + '" data-id="' + item.id + '" data-date="' + item.date + '"' + (isNew ? ' style="animation-delay:' + (i * 30) + 'ms"' : '') + '>' +
-                    '<div class="custom-checkbox ' + (item.done ? 'checked' : '') + '" data-id="' + item.id + '"></div>' +
-                    '<span class="todo-text ' + (item.done ? 'done' : '') + '" data-id="' + item.id + '"><span class="text-content">' + escapeHtml(item.text) + '</span></span>' +
-                    '<button class="menu-trigger" data-id="' + item.id + '">⋮</button>' +
-                '</div>';
-            });
-            html += '</div>'; // close .section-content
-
-            html += '</div>'; // close .date-section
+            html += '<div class="todo-item ' + (isNew ? 'new-item' : '') + '" data-id="' + item.id + '"' +
+                (isNew ? ' style="animation-delay:' + (i * 30) + 'ms"' : '') + '>' +
+                '<div class="custom-checkbox ' + (item.done ? 'checked' : '') + '" data-id="' + item.id + '"></div>' +
+                '<span class="todo-text ' + (item.done ? 'done' : '') + '" data-id="' + item.id + '">' +
+                    '<span class="text-content">' + escapeHtml(item.text) + '</span>' +
+                '</span>' +
+                '<button class="menu-trigger" data-id="' + item.id + '">⋮</button>' +
+            '</div>';
         });
 
         todoContainer.innerHTML = html;
 
-        // Update tracked IDs
         previousTodoIds = new Set(todos.map(t => t.id));
 
-        // Date header click for accordion
-        document.querySelectorAll('.date-header').forEach(header => {
-            header.addEventListener('click', () => {
-                const section = header.parentElement;
-                const d = section.dataset.date;
-                if (collapsedDates.has(d)) {
-                    collapsedDates.delete(d);
-                    section.classList.remove('collapsed');
-                } else {
-                    collapsedDates.add(d);
-                    section.classList.add('collapsed');
-                }
-            });
-        });
-
+        // Checkbox
         document.querySelectorAll('.custom-checkbox').forEach(cb => {
             cb.addEventListener('click', () => {
-                const id = cb.dataset.id;
-                vscode.postMessage({ command: 'toggleTodo', id });
+                vscode.postMessage({ command: 'toggleTodo', id: cb.dataset.id });
             });
         });
 
         // Text click also toggles
         document.querySelectorAll('.todo-text').forEach(txt => {
             txt.addEventListener('click', () => {
-                const id = txt.dataset.id;
-                vscode.postMessage({ command: 'toggleTodo', id });
+                vscode.postMessage({ command: 'toggleTodo', id: txt.dataset.id });
             });
         });
 
@@ -1372,17 +1259,16 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
                 e.stopPropagation();
                 const id = trigger.dataset.id;
                 const isOpen = globalDropdown.classList.contains('open') && currentDropdownId === id;
-                
+
                 closeAllDropdowns();
-                
+
                 if (!isOpen) {
                     currentDropdownId = id;
                     const rect = trigger.getBoundingClientRect();
-                    
-                    // Position dropdown
+
                     globalDropdown.style.top = rect.bottom + 'px';
                     globalDropdown.style.right = (window.innerWidth - rect.right) + 'px';
-                    
+
                     globalDropdown.classList.add('open');
                     trigger.classList.add('active');
                     dropdownOverlay.classList.add('active');
@@ -1392,69 +1278,54 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
 
         globalDropdown.addEventListener('click', (e) => e.stopPropagation());
 
-        globalDropdown.querySelector('.ai-btn').onclick = (e) => {
+        // Copy
+        globalDropdown.querySelector('.duplicate-btn').onclick = (e) => {
             e.stopPropagation();
+
             const id = currentDropdownId;
-            const item = document.querySelector('.todo-item[data-id="' + id + '"]');
-            if (item) {
-                const textEl = item.querySelector('.text-content');
-                const text = textEl ? textEl.textContent : '';
-                vscode.postMessage({ command: 'sendToAI', text });
+
+            if (id) {
+                vscode.postMessage({
+                    command: 'duplicateTodo',
+                    id
+                });
             }
+
             closeAllDropdowns();
         };
 
-        globalDropdown.querySelector('.copy-btn').onclick = (e) => {
-            e.stopPropagation();
-            const id = currentDropdownId;
-            const item = document.querySelector('.todo-item[data-id="' + id + '"]');
-            if (item) {
-                const textEl = item.querySelector('.text-content');
-                const text = textEl ? textEl.textContent : '';
-                vscode.postMessage({ command: 'copyToClipboard', text });
-            }
-            closeAllDropdowns();
-        };
-
+        // Edit
         globalDropdown.querySelector('.edit-btn').onclick = (e) => {
             e.stopPropagation();
             const id = currentDropdownId;
             const item = document.querySelector('.todo-item[data-id="' + id + '"]');
+
             if (!item) return;
+
             const textEl = item.querySelector('.text-content');
             currentEditId = id;
             editTextInput.value = textEl ? textEl.textContent : '';
-            editDateInput.value = item.dataset.date || getTodayStr();
+
             const rect = item.getBoundingClientRect();
             editPopover.style.top = Math.min(rect.bottom + 6, window.innerHeight - 160) + 'px';
             editPopover.style.right = '12px';
             editPopover.style.left = 'auto';
             editPopover.style.display = 'block';
+
             editTextInput.focus();
             editTextInput.select();
+
             closeAllDropdowns();
         };
 
+        // Delete
         globalDropdown.querySelector('.delete-btn').onclick = (e) => {
             e.stopPropagation();
+
             if (currentDropdownId) {
                 vscode.postMessage({ command: 'deleteTodo', id: currentDropdownId });
             }
-            closeAllDropdowns();
-        };
 
-        globalDropdown.querySelector('.move-btn').onclick = (e) => {
-            e.stopPropagation();
-            const id = currentDropdownId;
-            const item = document.querySelector('.todo-item[data-id="' + id + '"]');
-            if (!item) return;
-            currentMoveId = id;
-            moveDateInput.value = item.dataset.date || getTodayStr();
-            const rect = item.getBoundingClientRect();
-            movePopover.style.top = Math.min(rect.bottom + 6, window.innerHeight - 120) + 'px';
-            movePopover.style.right = '12px';
-            movePopover.style.left = 'auto';
-            movePopover.style.display = 'block';
             closeAllDropdowns();
         };
     }
@@ -1470,20 +1341,6 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
         closeAllDropdowns();
     });
 
-    // ── Move popover ──
-    moveCancelBtn.addEventListener('click', () => {
-        movePopover.style.display = 'none';
-        currentMoveId = null;
-    });
-
-    moveOkBtn.addEventListener('click', () => {
-        if (currentMoveId && moveDateInput.value) {
-            vscode.postMessage({ command: 'moveTodo', id: currentMoveId, newDate: moveDateInput.value });
-        }
-        movePopover.style.display = 'none';
-        currentMoveId = null;
-    });
-
     // ── Edit popover ──
     editCancelBtn.addEventListener('click', () => {
         editPopover.style.display = 'none';
@@ -1492,8 +1349,13 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
 
     editOkBtn.addEventListener('click', () => {
         if (currentEditId && editTextInput.value.trim()) {
-            vscode.postMessage({ command: 'editTodo', id: currentEditId, text: editTextInput.value.trim(), date: editDateInput.value || getTodayStr() });
+            vscode.postMessage({
+                command: 'editTodo',
+                id: currentEditId,
+                text: editTextInput.value.trim()
+            });
         }
+
         editPopover.style.display = 'none';
         currentEditId = null;
     });
@@ -1510,11 +1372,6 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
         // Close dropdowns
         closeAllDropdowns();
         // Close popovers
-        if (movePopover.style.display === 'block' &&
-            !movePopover.contains(e.target)) {
-            movePopover.style.display = 'none';
-            currentMoveId = null;
-        }
         if (editPopover.style.display === 'block' &&
             !editPopover.contains(e.target)) {
             editPopover.style.display = 'none';
@@ -1545,5 +1402,5 @@ export class TodoWebviewProvider implements vscode.WebviewViewProvider {
 </script>
 </body>
 </html>`;
-  }
+    }
 }

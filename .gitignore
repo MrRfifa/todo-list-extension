@@ -1,0 +1,16 @@
+
+# Dependencies
+node_modules/
+
+# Compiled output
+out/
+
+# VS Code
+.vscode-test/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+npm-debug.log*
