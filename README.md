@@ -1,45 +1,58 @@
-# Todofy - Minimalist Todo List
+Todofy – Minimalist Todo List
 
-**Todofy** is a sleek, minimalist VS Code extension designed to help developers manage their tasks and project notes without ever leaving their code editor.
+Todofy is a minimalist VS Code extension designed to help developers manage tasks and project notes directly inside their editor.
 
-## ✨ Features
+This project is a fork of the original Todofy by emilfermanli, with additional modifications and improvements.
 
-- **Smart Grouping**: Tasks are automatically grouped by date (Today, Overdue, and Future).
-- **Progress Tracking**: Real-time progress bars for your entire list and individual date sections.
-- **Notes Module**: A dedicated space for project brainstorming with inline editing and persistence.
-- **Premium Design**: Modern UI with custom gradients, glassmorphism effects, and smooth animations that adapt to your VS Code theme.
-- **AI-Powered**: Instantly send task context to your AI chat (Cursor, Antigravity, or Copilot) with one click.
-- **Task Management**: Edit, delete, and reschedule tasks directly from the sidebar.
+✨ Features
+Smart Grouping – Tasks are automatically organized by date (Today, Overdue, and Future).
+Progress Tracking – Visual progress bars for the entire task list and individual date sections.
+Notes Module – A dedicated space for project notes and brainstorming, with persistent storage.
+Task Management – Create, edit, delete, duplicate, and reschedule tasks.
+AI Integration – Send task context to AI assistants such as Cursor, Antigravity, and Copilot.
+Clipboard Support – Easily copy task information.
+Modern Interface – Clean design, smooth animations, and a responsive interface.
+📸 Screenshot
 
-## 📸 Screenshot
+!Todofy in action
 
-![Todofy in action](https://raw.githubusercontent.com/emilfermanli/todo-list-extension/main/src/assets/todo-img.png)
+🛠️ Technology
 
-## 🛠️ Working Principle
+Todofy is built using:
 
-Todofy is built with performance and developer experience in mind:
+TypeScript
+Visual Studio Code Extension API
+VS Code Webview API
+HTML and CSS
+Architecture
+Webview Provider – Uses the vscode.WebviewViewProvider API to display the interface in the VS Code sidebar.
+Message Protocol – Uses a bidirectional postMessage bridge between the extension host and the webview.
+Persistence – Stores tasks and notes locally using VS Code's extension storage.
+🚀 Getting Started
+Requirements
+Visual Studio Code 1.80.0 or later
+Node.js and npm (only required when building from source)
+Installation
+Open Visual Studio Code.
+Open the Extensions panel.
+Search for Todofy.
+Click Install.
+Open Todofy from the Activity Bar.
+Build from Source
+bash
+git clone https://github.com/MrRfifa/todo-list-extension.git
+cd todo-list-extension
+npm install
+npm run compile
 
-### Architecture
+📄 License
 
-- **Webview Provider**: Uses the `vscode.WebviewViewProvider` API to host a custom HTML/CSS/JS interface in the sidebar.
-- **Message Protocol**: Employs a robust bidirectional `postMessage` bridge for communication between the extension host and the user interface.
-- **Persistence**: Data is saved locally in the `workspaceState`, ensuring your todos and notes are specific to your project and survive restarts.
+This project is distributed under the MIT License.
 
-### Performance
+It is based on the original Todofy project by emilfermanli. The original copyright notice and MIT license terms are preserved.
 
-- Minimal resource footprint.
-- No heavy frameworks—built with lean TypeScript and modern CSS for instant responsiveness.
+Original project: https://github.com/emilfermanli/todo-list-extension
 
-## 🚀 Getting Started
+Modified fork: https://github.com/MrRfifa/todo-list-extension
 
-### Installation
-
-1. Search for "Todofy" in the VS Code Marketplace.
-2. Click **Install**.
-3. Open the **Todofy** icon in your Activity Bar.
-
-## 📝 License
-
-This project is licensed under the MIT License.
-
-Made with ❤️ by [emilfarmanli](https://github.com/emilfarmanli).
+Made with ❤️ by the contributors.
